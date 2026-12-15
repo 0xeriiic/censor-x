@@ -1,0 +1,49 @@
+# Publica en PyPI al crear una "Release" en GitHub.
+# Usa Trusted Publishing: no hay contraseñas ni tokens guardados, y PyPI muestra
+# una certificación de que el paquete se construyó aquí, a partir de este código público.
+name: Publicar en PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Comprobar que la versión coincide con la etiqueta
+        shell: bash
+        run: |
+          version=$(uv version --short)
+          test "v$version" = "${{ github.event.release.tag_name }}" || {
+            echo "pyproject.toml dice $version pero la etiqueta es ${{ github.event.release.tag_name }}"; exit 1; }
+      - name: Pruebas
+        run: uv run --group dev pytest
+      - name: Construir
+        run: uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquetes
+          path: dist/
+
+  publicar:
+    needs: construir
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/censor-x-app/
+    permissions:
+      id-token: write  # necesario para Trusted Publishing y las certificaciones
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquetes
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
